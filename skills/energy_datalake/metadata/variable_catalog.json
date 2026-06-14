@@ -1,0 +1,82 @@
+{
+  "catalog_name": "homework3_benchmark_variable_catalog",
+  "version": "1.0.0",
+  "variables": [
+    {
+      "pattern": "*JZ_Run",
+      "semantic_family": "unit_run_state",
+      "data_type": "binary_state",
+      "meaning": "Unit running/stopped state. Typically 1 means running and 0 means stopped.",
+      "analysis_roles": ["state query", "startup detection", "shutdown detection", "state-based segmentation"],
+      "preferred_table_family": "run_state_history"
+    },
+    {
+      "pattern": "*FDJ_RUN",
+      "semantic_family": "auxiliary_run_state",
+      "data_type": "binary_state",
+      "meaning": "Auxiliary fan/device run-state indicator.",
+      "analysis_roles": ["state query", "device linkage", "synchronization"],
+      "preferred_table_family": "run_state_history"
+    },
+    {
+      "pattern": "*LDSCS_T",
+      "semantic_family": "cooling_water_temperature",
+      "data_type": "temperature",
+      "meaning": "Cooling-water-side temperature measurement, frequently used in stability and anomaly tasks.",
+      "analysis_roles": ["stat", "comparison", "trend", "stability", "anomaly", "transformation"],
+      "preferred_table_family": "point_telemetry_history"
+    },
+    {
+      "pattern": "*LDSHS_T",
+      "semantic_family": "cooling_or_return_water_temperature",
+      "data_type": "temperature",
+      "meaning": "Another temperature series often paired with LDSCS_T for comparison and business interpretation.",
+      "analysis_roles": ["stat", "comparison", "trend", "stability", "anomaly", "transformation"],
+      "preferred_table_family": "point_telemetry_history"
+    },
+    {
+      "pattern": "*_T",
+      "semantic_family": "temperature_measurement",
+      "data_type": "temperature",
+      "meaning": "Generic temperature point. Exact subsystem semantics must be verified at runtime.",
+      "analysis_roles": ["stat", "comparison", "trend", "anomaly"],
+      "preferred_table_family": "point_telemetry_history"
+    },
+    {
+      "pattern": "*_P",
+      "semantic_family": "pressure_or_power_measurement",
+      "data_type": "numeric",
+      "meaning": "Pressure-like or power-like measurement; verify exact semantics using runtime metadata.",
+      "analysis_roles": ["stat", "comparison", "trend"],
+      "preferred_table_family": "point_telemetry_history"
+    },
+    {
+      "pattern": "*_F",
+      "semantic_family": "flow_measurement",
+      "data_type": "numeric",
+      "meaning": "Flow-related measurement.",
+      "analysis_roles": ["stat", "comparison", "trend"],
+      "preferred_table_family": "point_telemetry_history"
+    },
+    {
+      "pattern": "*_TOTAL",
+      "semantic_family": "cumulative_total",
+      "data_type": "numeric_total",
+      "meaning": "Cumulative or totalized quantity.",
+      "analysis_roles": ["aggregation", "comparison", "economic summary"],
+      "preferred_table_family": "station_aggregate_history"
+    }
+  ],
+  "benchmark_examples": [
+    {"name": "1JZ_Run", "matched_pattern": "*JZ_Run", "notes": "unit 1 state"},
+    {"name": "10JZ_Run", "matched_pattern": "*JZ_Run", "notes": "unit 10 state"},
+    {"name": "1LDSCS_T", "matched_pattern": "*LDSCS_T", "notes": "unit 1 cooling-water temperature"},
+    {"name": "10LDSCS_T", "matched_pattern": "*LDSCS_T", "notes": "unit 10 cooling-water temperature"},
+    {"name": "1LDSHS_T", "matched_pattern": "*LDSHS_T", "notes": "unit 1 paired temperature"},
+    {"name": "10LDSHS_T", "matched_pattern": "*LDSHS_T", "notes": "unit 10 paired temperature"},
+    {"name": "TT2004_T", "matched_pattern": "*_T", "notes": "generic temperature point"},
+    {"name": "FT2016_F", "matched_pattern": "*_F", "notes": "flow point"},
+    {"name": "SLG_JZ4_OIL_P", "matched_pattern": "*_P", "notes": "pressure-like point"},
+    {"name": "SLG_JZ4_P_WG_TOTAL", "matched_pattern": "*_TOTAL", "notes": "totalized quantity"}
+  ]
+}

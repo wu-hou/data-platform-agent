@@ -1,0 +1,206 @@
+{
+  "catalog_name": "homework3_benchmark_points",
+  "version": "1.0.0",
+  "points": [
+    {
+      "name": "1JZ_Run",
+      "semantic_family": "unit_run_state",
+      "entity": "unit_1",
+      "meaning": "Unit 1 running/stopped state variable.",
+      "aliases": ["1号机组运行状态", "1号机组启停状态"],
+      "preferred_table_family": "run_state_history"
+    },
+    {
+      "name": "10JZ_Run",
+      "semantic_family": "unit_run_state",
+      "entity": "unit_10",
+      "meaning": "Unit 10 running/stopped state variable.",
+      "aliases": ["10号机组运行状态", "10号机组启停状态"],
+      "preferred_table_family": "run_state_history"
+    },
+    {
+      "name": "1LDSCS_T",
+      "semantic_family": "cooling_water_temperature",
+      "entity": "unit_1",
+      "meaning": "Unit 1 cooling-water temperature series.",
+      "aliases": ["1号机组冷却水温度", "1号机组冷却侧温度"],
+      "preferred_table_family": "point_telemetry_history"
+    },
+    {
+      "name": "10LDSCS_T",
+      "semantic_family": "cooling_water_temperature",
+      "entity": "unit_10",
+      "meaning": "Unit 10 cooling-water temperature series.",
+      "aliases": ["10号机组冷却水温度", "10号机组冷却侧温度"],
+      "preferred_table_family": "point_telemetry_history"
+    },
+    {
+      "name": "1LDSHS_T",
+      "semantic_family": "return_water_temperature",
+      "entity": "unit_1",
+      "meaning": "Unit 1 paired cooling/return-water temperature series.",
+      "aliases": ["1号机组回水温度", "1号机组另一温度测点"],
+      "preferred_table_family": "point_telemetry_history"
+    },
+    {
+      "name": "10LDSHS_T",
+      "semantic_family": "return_water_temperature",
+      "entity": "unit_10",
+      "meaning": "Unit 10 paired cooling/return-water temperature series.",
+      "aliases": ["10号机组回水温度", "10号机组另一温度测点"],
+      "preferred_table_family": "point_telemetry_history"
+    },
+    {
+      "name": "1FDJ_RUN",
+      "semantic_family": "auxiliary_run_state",
+      "entity": "fan_1",
+      "meaning": "Auxiliary fan/device state variable.",
+      "aliases": ["1号风机运行状态"],
+      "preferred_table_family": "run_state_history"
+    },
+    {
+      "name": "2FDJ_RUN",
+      "semantic_family": "auxiliary_run_state",
+      "entity": "fan_2",
+      "meaning": "Auxiliary fan/device state variable.",
+      "aliases": ["2号风机运行状态"],
+      "preferred_table_family": "run_state_history"
+    },
+    {
+      "name": "Boiler_S_Temp_1",
+      "semantic_family": "boiler_temperature",
+      "entity": "boiler_1",
+      "meaning": "Boiler-side temperature measurement.",
+      "aliases": ["锅炉温度1"],
+      "preferred_table_family": "point_telemetry_history"
+    },
+    {
+      "name": "Burner_Load_1",
+      "semantic_family": "burner_load",
+      "entity": "burner_1",
+      "meaning": "Burner load measurement.",
+      "aliases": ["燃烧器负荷1"],
+      "preferred_table_family": "point_telemetry_history"
+    },
+    {
+      "name": "FT2016_F",
+      "semantic_family": "flow_measurement",
+      "entity": "flow_point",
+      "meaning": "Flow measurement point.",
+      "aliases": ["FT2016流量"],
+      "preferred_table_family": "point_telemetry_history"
+    },
+    {
+      "name": "Op_Burner_2",
+      "semantic_family": "burner_operation",
+      "entity": "burner_2",
+      "meaning": "Burner operation-related signal.",
+      "aliases": ["2号燃烧器操作信号"],
+      "preferred_table_family": "point_telemetry_history"
+    },
+    {
+      "name": "SLG_JZ4_OIL_P",
+      "semantic_family": "pressure_or_power_measurement",
+      "entity": "unit_4",
+      "meaning": "Oil-side pressure/power related point for unit 4; exact semantics need runtime verification.",
+      "aliases": ["4号机组油侧压力"],
+      "preferred_table_family": "point_telemetry_history"
+    },
+    {
+      "name": "SLG_JZ4_P_WG_TOTAL",
+      "semantic_family": "cumulative_total",
+      "entity": "unit_4",
+      "meaning": "Totalized quantity for a gas-related channel.",
+      "aliases": ["4号机组总量变量WG"],
+      "preferred_table_family": "station_aggregate_history"
+    },
+    {
+      "name": "SLG_JZ4_P_YG_TOTAL",
+      "semantic_family": "cumulative_total",
+      "entity": "unit_4",
+      "meaning": "Totalized quantity for another gas-related channel.",
+      "aliases": ["4号机组总量变量YG"],
+      "preferred_table_family": "station_aggregate_history"
+    },
+    {
+      "name": "SLG_JZ4_REFRIGERANT_T",
+      "semantic_family": "temperature_measurement",
+      "entity": "unit_4",
+      "meaning": "Refrigerant temperature point.",
+      "aliases": ["4号机组制冷剂温度"],
+      "preferred_table_family": "point_telemetry_history"
+    },
+    {
+      "name": "SLG_JZ4_SPEED_T",
+      "semantic_family": "temperature_or_speed_related_measurement",
+      "entity": "unit_4",
+      "meaning": "Speed-related or transmission-related point ending with T; verify exact meaning at runtime.",
+      "aliases": ["4号机组速度相关测点"],
+      "preferred_table_family": "point_telemetry_history"
+    },
+    {
+      "name": "TT2004_T",
+      "semantic_family": "temperature_measurement",
+      "entity": "temperature_point",
+      "meaning": "Generic temperature point TT2004.",
+      "aliases": ["TT2004温度"],
+      "preferred_table_family": "point_telemetry_history"
+    },
+    {
+      "name": "TT2005_T",
+      "semantic_family": "temperature_measurement",
+      "entity": "temperature_point",
+      "meaning": "Generic temperature point TT2005.",
+      "aliases": ["TT2005温度"],
+      "preferred_table_family": "point_telemetry_history"
+    },
+    {
+      "name": "TT2006_T",
+      "semantic_family": "temperature_measurement",
+      "entity": "temperature_point",
+      "meaning": "Generic temperature point TT2006.",
+      "aliases": ["TT2006温度"],
+      "preferred_table_family": "point_telemetry_history"
+    },
+    {
+      "name": "TT2007_T",
+      "semantic_family": "temperature_measurement",
+      "entity": "temperature_point",
+      "meaning": "Generic temperature point TT2007.",
+      "aliases": ["TT2007温度"],
+      "preferred_table_family": "point_telemetry_history"
+    },
+    {
+      "name": "aTT3",
+      "semantic_family": "temperature_measurement",
+      "entity": "temperature_point",
+      "meaning": "Auxiliary temperature point aTT3.",
+      "aliases": ["aTT3温度"],
+      "preferred_table_family": "point_telemetry_history"
+    },
+    {
+      "name": "aTT4",
+      "semantic_family": "temperature_measurement",
+      "entity": "temperature_point",
+      "meaning": "Auxiliary temperature point aTT4.",
+      "aliases": ["aTT4温度"],
+      "preferred_table_family": "point_telemetry_history"
+    },
+    {
+      "name": "aTT6",
+      "semantic_family": "temperature_measurement",
+      "entity": "temperature_point",
+      "meaning": "Auxiliary temperature point aTT6.",
+      "aliases": ["aTT6温度"],
+      "preferred_table_family": "point_telemetry_history"
+    },
+    {
+      "name": "aTT7",
+      "semantic_family": "temperature_measurement",
+      "entity": "temperature_point",
+      "meaning": "Auxiliary temperature point aTT7.",
+      "aliases": ["aTT7温度"],
+      "preferred_table_family": "point_telemetry_history"
+    }
+  ]
+}

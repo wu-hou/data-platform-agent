@@ -1,0 +1,17 @@
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+.env
+.venv/
+venv/
+
+agent-frontend/node_modules/
+agent-frontend/build/
+
+workspaces/
+*.log
+
+.DS_Store
+Thumbs.db

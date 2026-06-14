@@ -1,0 +1,129 @@
+{
+  "catalog_name": "homework2_energy_datalake_semantic_catalog",
+  "version": "1.0.0",
+  "notes": [
+    "This is a semantic catalog for routing and grounding.",
+    "Exact physical table names may differ per deployment and should be verified at runtime."
+  ],
+  "table_families": [
+    {
+      "table_family": "point_telemetry_history",
+      "purpose": "Historical point-level measurement series for statistics, comparisons, trends, and transformations.",
+      "typical_fields": [
+        {"name": "timestamp", "role": "observation time"},
+        {"name": "point_name", "role": "variable identifier"},
+        {"name": "value", "role": "numeric observation"},
+        {"name": "station_id", "role": "plant or station identifier"},
+        {"name": "quality_flag", "role": "optional data quality indicator"}
+      ],
+      "question_patterns": [
+        "single-variable stat",
+        "comparison",
+        "trend",
+        "stability",
+        "transformation"
+      ],
+      "preferred_interfaces": ["point_hourly", "latest"]
+    },
+    {
+      "table_family": "station_aggregate_history",
+      "purpose": "Station-level aggregated statistics and multi-point summaries.",
+      "typical_fields": [
+        {"name": "timestamp", "role": "aggregation time"},
+        {"name": "station_id", "role": "station identifier"},
+        {"name": "metric_name", "role": "aggregated metric name"},
+        {"name": "metric_value", "role": "aggregated numeric value"}
+      ],
+      "question_patterns": [
+        "station summary",
+        "aggregate comparison",
+        "report support"
+      ],
+      "preferred_interfaces": ["station_hourly", "summary"]
+    },
+    {
+      "table_family": "run_state_history",
+      "purpose": "Binary or categorical equipment state series used for running/stopped queries and event detection.",
+      "typical_fields": [
+        {"name": "timestamp", "role": "state observation time"},
+        {"name": "state_variable", "role": "state point identifier"},
+        {"name": "state_value", "role": "0/1 or categorical state"},
+        {"name": "unit_id", "role": "equipment or unit identifier"}
+      ],
+      "question_patterns": [
+        "state query",
+        "startup detection",
+        "shutdown detection",
+        "bridge problem",
+        "state-based segmentation"
+      ],
+      "preferred_interfaces": ["point_hourly", "latest"]
+    },
+    {
+      "table_family": "forecast_outputs",
+      "purpose": "Predicted future load, supply, energy, or cost outputs.",
+      "typical_fields": [
+        {"name": "forecast_time", "role": "target time"},
+        {"name": "generated_at", "role": "forecast generation time"},
+        {"name": "forecast_value", "role": "predicted value"},
+        {"name": "entity", "role": "point, unit, or station"}
+      ],
+      "question_patterns": [
+        "forecast lookup",
+        "future comparison",
+        "cost explanation"
+      ],
+      "preferred_interfaces": ["forecast", "forecast_cost", "supply_forecast", "forecast_evaluation"]
+    },
+    {
+      "table_family": "anomaly_results",
+      "purpose": "Detected anomalies, abnormal segments, and anomaly scores.",
+      "typical_fields": [
+        {"name": "start_time", "role": "anomaly segment start"},
+        {"name": "end_time", "role": "anomaly segment end"},
+        {"name": "point_name", "role": "affected variable"},
+        {"name": "anomaly_type", "role": "anomaly classification"},
+        {"name": "score", "role": "optional anomaly score"}
+      ],
+      "question_patterns": [
+        "anomaly count",
+        "abnormal segment",
+        "low/high anomaly",
+        "post-filter anomaly reasoning"
+      ],
+      "preferred_interfaces": ["anomalies"]
+    },
+    {
+      "table_family": "energy_prices",
+      "purpose": "Energy supply price series and economic context.",
+      "typical_fields": [
+        {"name": "timestamp", "role": "price time"},
+        {"name": "price_type", "role": "electricity, heat, cooling, etc."},
+        {"name": "price_value", "role": "numeric price"},
+        {"name": "unit", "role": "currency or billing unit"}
+      ],
+      "question_patterns": [
+        "price lookup",
+        "forecast-cost relation",
+        "business explanation"
+      ],
+      "preferred_interfaces": ["prices", "forecast_cost", "energy_value"]
+    },
+    {
+      "table_family": "daily_reports_and_advice",
+      "purpose": "Narrative reports, operational advice, and business-facing explanations.",
+      "typical_fields": [
+        {"name": "report_date", "role": "reporting date"},
+        {"name": "station_id", "role": "station identifier"},
+        {"name": "summary", "role": "text summary"},
+        {"name": "advice", "role": "recommended action"}
+      ],
+      "question_patterns": [
+        "daily report",
+        "business explanation",
+        "recommendation"
+      ],
+      "preferred_interfaces": ["daily_report", "advice", "energy_value"]
+    }
+  ]
+}

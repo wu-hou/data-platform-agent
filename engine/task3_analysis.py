@@ -1,0 +1,435 @@
+"""
+Task-3 oriented question analysis and structured answer packaging.
+"""
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import asdict, dataclass
+from typing import Any, Dict, List
+
+
+@dataclass
+class QuestionAnalysis:
+    question: str
+    task_type: str
+    answer_mode: str
+    preferred_table_family: str
+    preferred_endpoints: List[str]
+    explicit_variables: List[str]
+    implicit_variables: List[str]
+    resolved_variables: List[str]
+    time_windows: List[Dict[str, str]]
+    metrics: List[str]
+    conditions: List[str]
+    business_intent: List[str]
+    planning: List[str]
+
+    def to_context_dict(self) -> Dict[str, Any]:
+        return asdict(self)
+
+
+class Task3Analyzer:
+    TASK_TYPE_RULES = [
+        ("anomaly", ["异常", "异常片段", "异常检测", "anomaly", "abnormal"]),
+        ("trend", ["趋势", "持续", "连续", "上升", "下降", "trend"]),
+        ("comparison", ["比较", "相比", "差值", "更高", "更低", "同时", "bridge", "chain", "intersection", "窗口"]),
+        ("business_explanation", ["原因", "解释", "建议", "报告", "成本", "价格", "forecast", "business", "value"]),
+        ("state_query", ["是否", "运行", "停机", "状态", "启动", "state", "running", "stopped"]),
+        ("stat_query", ["最大值", "最小值", "平均值", "均值", "标准差", "极差", "max", "min", "mean", "avg", "std", "range"]),
+    ]
+
+    METRIC_RULES = [
+        ("max", ["最大值", "max"]),
+        ("min", ["最小值", "min"]),
+        ("mean", ["平均值", "均值", "mean", "avg"]),
+        ("std", ["标准差", "std"]),
+        ("range", ["极差", "range"]),
+        ("latest", ["最新", "最近", "latest", "当前"]),
+        ("count", ["多少次", "次数", "count"]),
+    ]
+
+    TABLE_ROUTE = {
+        "stat_query": ("point_telemetry_history", ["point_hourly", "latest"]),
+        "state_query": ("run_state_history", ["latest", "point_hourly"]),
+        "comparison": ("run_state_history + point_telemetry_history", ["point_hourly", "latest"]),
+        "trend": ("point_telemetry_history", ["point_hourly", "anomalies"]),
+        "anomaly": ("anomaly_results", ["anomalies", "point_hourly"]),
+        "business_explanation": ("daily_reports_and_advice", ["daily_report", "advice", "energy_value", "prices"]),
+        "query": ("point_telemetry_history", ["point_hourly", "summary"]),
+    }
+
+    IMPLICIT_VARIABLE_HINTS = [
+        ("state_query", "JZ_Run"),
+        ("comparison", "JZ_Run"),
+        ("trend", "LDSCS_T"),
+        ("anomaly", "LDSCS_T"),
+    ]
+
+    BUSINESS_RULES = ["原因", "解释", "建议", "报告", "成本", "价格", "forecast", "business", "value"]
+
+    @classmethod
+    def analyze(cls, question: str) -> QuestionAnalysis:
+        normalized = str(question or "").strip()
+        task_type = cls._infer_task_type(normalized)
+        answer_mode = cls._infer_answer_mode(task_type)
+        preferred_table_family, preferred_endpoints = cls.TABLE_ROUTE.get(task_type, cls.TABLE_ROUTE["query"])
+        explicit_variables = cls._extract_variables(normalized)
+        implicit_variables = cls._infer_implicit_variables(
+            question=normalized,
+            task_type=task_type,
+            explicit_variables=explicit_variables,
+        )
+        resolved_variables = list(dict.fromkeys(explicit_variables + implicit_variables))
+        time_windows = cls._extract_time_windows(normalized)
+        metrics = cls._extract_metrics(normalized)
+        conditions = cls._extract_conditions(normalized)
+        business_intent = [token for token in cls.BUSINESS_RULES if token.lower() in normalized.lower()]
+        planning = cls._build_planning(
+            task_type=task_type,
+            answer_mode=answer_mode,
+            preferred_table_family=preferred_table_family,
+            preferred_endpoints=preferred_endpoints,
+            explicit_variables=explicit_variables,
+            implicit_variables=implicit_variables,
+            resolved_variables=resolved_variables,
+            time_windows=time_windows,
+            metrics=metrics,
+            conditions=conditions,
+        )
+        return QuestionAnalysis(
+            question=normalized,
+            task_type=task_type,
+            answer_mode=answer_mode,
+            preferred_table_family=preferred_table_family,
+            preferred_endpoints=preferred_endpoints,
+            explicit_variables=explicit_variables,
+            implicit_variables=implicit_variables,
+            resolved_variables=resolved_variables,
+            time_windows=time_windows,
+            metrics=metrics,
+            conditions=conditions,
+            business_intent=business_intent,
+            planning=planning,
+        )
+
+    @classmethod
+    def build_execution_context(cls, request_context: Dict[str, Any], question: str) -> Dict[str, Any]:
+        context = dict(request_context or {})
+        analysis = cls.analyze(question)
+        context["__task3_analysis__"] = analysis.to_context_dict()
+        context.setdefault("task3_question_type", analysis.task_type)
+        context.setdefault("task3_answer_mode", analysis.answer_mode)
+        context.setdefault("task3_preferred_table_family", analysis.preferred_table_family)
+        context.setdefault("task3_preferred_endpoints", analysis.preferred_endpoints)
+        context.setdefault("task3_explicit_variables", analysis.explicit_variables)
+        context.setdefault("task3_implicit_variables", analysis.implicit_variables)
+        context.setdefault("task3_resolved_variables", analysis.resolved_variables)
+        context.setdefault("task3_time_windows", analysis.time_windows)
+        return context
+
+    @classmethod
+    def build_structured_result(
+        cls,
+        question: str,
+        final_answer: Any,
+        analysis: Dict[str, Any] | None,
+        tool_calls: List[Any],
+        memory_messages: List[Any],
+    ) -> Dict[str, Any]:
+        analysis = dict(analysis or {})
+        supporting_variables = list(dict.fromkeys(analysis.get("resolved_variables") or analysis.get("explicit_variables") or []))
+        supporting_time_windows = analysis.get("time_windows") or []
+        planning = analysis.get("planning") or []
+        intermediate_results = cls._collect_intermediate_results(tool_calls, memory_messages)
+        used_tools = cls._collect_used_tools(tool_calls)
+        used_endpoints = cls._collect_used_endpoints(tool_calls)
+        evidence_summary = cls._build_evidence_summary(intermediate_results, supporting_variables, supporting_time_windows)
+        final_answer_value = cls._normalize_final_answer(final_answer)
+        return {
+            "question": question,
+            "task_type": analysis.get("task_type", ""),
+            "answer_mode": analysis.get("answer_mode", ""),
+            "preferred_table_family": analysis.get("preferred_table_family", ""),
+            "preferred_endpoints": analysis.get("preferred_endpoints", []),
+            "planning": planning,
+            "intermediate_results": intermediate_results,
+            "used_tools": used_tools,
+            "used_endpoints": used_endpoints,
+            "evidence_summary": evidence_summary,
+            "supporting_variables": supporting_variables,
+            "supporting_time_windows": supporting_time_windows,
+            "final_answer": final_answer_value,
+        }
+
+    @classmethod
+    def render_structured_result(cls, payload: Dict[str, Any]) -> str:
+        lines = [
+            "Structured result:",
+            json.dumps(payload, ensure_ascii=False, indent=2),
+        ]
+        final_answer = payload.get("final_answer")
+        if isinstance(final_answer, dict):
+            final_text = json.dumps(final_answer, ensure_ascii=False)
+        else:
+            final_text = str(final_answer)
+        lines.append("")
+        lines.append(f"Final answer: {final_text}")
+        return "\n".join(lines)
+
+    @classmethod
+    def _infer_task_type(cls, question: str) -> str:
+        lowered = question.lower()
+        business_hits = any(token.lower() in lowered for token in cls.BUSINESS_RULES)
+        has_state_terms = any(token in question for token in ["启动", "停机", "状态", "运行"]) or any(
+            token in lowered for token in ["state", "running", "stopped"]
+        )
+        has_relative_window = any(token in question for token in ["前后", "之前", "之后", "分钟内", "小时内"])
+        has_change_metric = any(token in question for token in ["变化", "差值", "均值变化", "比较", "更高", "更低"])
+
+        if business_hits and not has_state_terms:
+            return "business_explanation"
+
+        if has_state_terms and (has_relative_window or has_change_metric):
+            return "comparison"
+
+        if any(
+            token in lowered
+            for token in ["前后", "首次启动", "首次停机", "均值变化", "变化", "bridge", "chain", "intersection", "比较"]
+        ):
+            return "comparison"
+        for task_type, keywords in cls.TASK_TYPE_RULES:
+            if any(keyword.lower() in lowered for keyword in keywords):
+                return task_type
+        return "query"
+
+    @staticmethod
+    def _infer_answer_mode(task_type: str) -> str:
+        if task_type in {"comparison", "trend", "anomaly"}:
+            return "python"
+        if task_type == "business_explanation":
+            return "hybrid"
+        if task_type in {"state_query", "stat_query"}:
+            return "query"
+        return "hybrid"
+
+    @staticmethod
+    def _extract_variables(question: str) -> List[str]:
+        candidates = re.findall(r"\b[A-Za-z0-9_]+\b", question)
+        variables: List[str] = []
+        for token in candidates:
+            if len(token) < 3:
+                continue
+            if "_" not in token and not (re.search(r"[A-Za-z]", token) and re.search(r"\d", token)):
+                continue
+            variables.append(token)
+        return list(dict.fromkeys(variables))
+
+    @classmethod
+    def _infer_implicit_variables(
+        cls,
+        question: str,
+        task_type: str,
+        explicit_variables: List[str],
+    ) -> List[str]:
+        lowered = question.lower()
+        implicit: List[str] = []
+        explicit_text = " ".join(explicit_variables).lower()
+
+        if "启动" in question or "停机" in question or "状态" in question:
+            if "jz_run" not in explicit_text:
+                implicit.append("*JZ_Run")
+
+        if any(token in question for token in ["温度", "均值变化", "趋势", "异常"]):
+            if not any(item.endswith("_T") for item in explicit_variables):
+                implicit.append("*_T")
+
+        for hint_task_type, hint in cls.IMPLICIT_VARIABLE_HINTS:
+            if task_type == hint_task_type and hint.lower() not in explicit_text and hint not in implicit:
+                if hint == "JZ_Run":
+                    implicit.append("*JZ_Run")
+                elif hint == "LDSCS_T":
+                    implicit.append("*LDSCS_T")
+
+        if task_type == "business_explanation" and "价格" in question and "SLG_JZ4_P_WG_TOTAL" not in explicit_variables:
+            implicit.append("*_TOTAL")
+
+        return list(dict.fromkeys(implicit))
+
+    @classmethod
+    def _extract_metrics(cls, question: str) -> List[str]:
+        lowered = question.lower()
+        metrics = []
+        for metric, keywords in cls.METRIC_RULES:
+            if any(keyword.lower() in lowered for keyword in keywords):
+                metrics.append(metric)
+        return metrics
+
+    @staticmethod
+    def _extract_conditions(question: str) -> List[str]:
+        separators = ["且", "并且", "同时", "and", "when", "如果", "其中", "条件"]
+        conditions = []
+        for sep in separators:
+            if sep in question:
+                parts = [item.strip(" ，,。；;") for item in question.split(sep) if item.strip()]
+                for part in parts[1:]:
+                    if part and part not in conditions:
+                        conditions.append(part)
+        threshold_patterns = re.findall(r"[<>]=?\s*\d+(?:\.\d+)?", question)
+        for item in threshold_patterns:
+            if item not in conditions:
+                conditions.append(item)
+        return conditions
+
+    @staticmethod
+    def _extract_time_windows(question: str) -> List[Dict[str, str]]:
+        windows: List[Dict[str, str]] = []
+        range_pattern = re.compile(
+            r"(\d{4}-\d{2}-\d{2}(?:\s+\d{2}:\d{2})?)\s*(?:至|到|-|~)\s*(\d{2}:\d{2}|\d{4}-\d{2}-\d{2}(?:\s+\d{2}:\d{2})?)"
+        )
+        for match in range_pattern.finditer(question):
+            start = match.group(1)
+            end = match.group(2)
+            if len(end) == 5 and len(start) >= 10:
+                end = f"{start[:10]} {end}"
+            windows.append({"name": "query_window", "start": start, "end": end})
+
+        point_pattern = re.compile(r"(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2})")
+        for match in point_pattern.finditer(question):
+            point = match.group(1)
+            candidate = {"name": "query_time", "start": point, "end": point}
+            if candidate not in windows:
+                windows.append(candidate)
+
+        relative_window_pattern = re.compile(r"前后\s*(\d+)\s*分钟")
+        for match in relative_window_pattern.finditer(question):
+            windows.append({"name": "relative_window_minutes", "start": f"-{match.group(1)}m", "end": f"+{match.group(1)}m"})
+
+        after_window_pattern = re.compile(r"后\s*(\d+)\s*分钟(?:内)?")
+        for match in after_window_pattern.finditer(question):
+            candidate = {"name": "relative_window_after_minutes", "start": "anchor", "end": f"+{match.group(1)}m"}
+            if candidate not in windows:
+                windows.append(candidate)
+
+        before_window_pattern = re.compile(r"前\s*(\d+)\s*分钟(?:内)?")
+        for match in before_window_pattern.finditer(question):
+            candidate = {"name": "relative_window_before_minutes", "start": f"-{match.group(1)}m", "end": "anchor"}
+            if candidate not in windows:
+                windows.append(candidate)
+
+        return windows
+
+    @staticmethod
+    def _build_planning(
+        task_type: str,
+        answer_mode: str,
+        preferred_table_family: str,
+        preferred_endpoints: List[str],
+        explicit_variables: List[str],
+        implicit_variables: List[str],
+        resolved_variables: List[str],
+        time_windows: List[Dict[str, str]],
+        metrics: List[str],
+        conditions: List[str],
+    ) -> List[str]:
+        planning = [
+            f"Classify the question as {task_type}.",
+            f"Use answer mode {answer_mode}.",
+            f"Prefer table family {preferred_table_family}.",
+            f"Prefer endpoints: {', '.join(preferred_endpoints)}.",
+        ]
+        if explicit_variables:
+            planning.append(f"Extract explicit variables: {', '.join(explicit_variables)}.")
+        if implicit_variables:
+            planning.append(f"Complete implicit variables from metadata hints: {', '.join(implicit_variables)}.")
+        if resolved_variables:
+            planning.append(f"Resolve final variable set: {', '.join(resolved_variables)}.")
+        if time_windows:
+            planning.append("Resolve exact or relative time windows before query execution.")
+        if conditions:
+            planning.append(f"Apply explicit conditions: {'; '.join(conditions)}.")
+        if metrics:
+            planning.append(f"Compute required metrics: {', '.join(metrics)}.")
+        if answer_mode == "python":
+            planning.append("Break the task into stable intermediate computation steps instead of free-form answer generation.")
+        if answer_mode == "query":
+            planning.append("Prefer direct endpoint-backed retrieval and keep the answer tied to queried records.")
+        if answer_mode == "hybrid":
+            planning.append("Combine retrieved facts with constrained business explanation.")
+        planning.append("Return a structured answer with evidence, variables, time windows, and final answer.")
+        return planning
+
+    @staticmethod
+    def _collect_intermediate_results(tool_calls: List[Any], memory_messages: List[Any]) -> List[str]:
+        results: List[str] = []
+        for call in tool_calls[-6:]:
+            name = getattr(call, "function_name", None) or getattr(call, "tool_name", "") or "tool"
+            status = getattr(call, "status", "unknown")
+            result = getattr(call, "result", None)
+            snippet = str(result)
+            if len(snippet) > 300:
+                snippet = snippet[:300].rstrip() + "..."
+            results.append(f"{name} [{status}]: {snippet}")
+        for msg in memory_messages[-6:]:
+            if getattr(msg, "role", None) != "tool":
+                continue
+            content = str(getattr(msg, "content", "") or "")
+            content = " ".join(content.split())
+            if not content:
+                continue
+            if len(content) > 240:
+                content = content[:240].rstrip() + "..."
+            line = f"{getattr(msg, 'name', None) or 'tool'}: {content}"
+            if line not in results:
+                results.append(line)
+        return results[:8]
+
+    @staticmethod
+    def _collect_used_tools(tool_calls: List[Any]) -> List[str]:
+        names: List[str] = []
+        for call in tool_calls:
+            name = getattr(call, "function_name", None) or getattr(call, "tool_name", "") or ""
+            if name and name not in names:
+                names.append(name)
+        return names
+
+    @staticmethod
+    def _collect_used_endpoints(tool_calls: List[Any]) -> List[str]:
+        endpoints: List[str] = []
+        for call in tool_calls:
+            parameters = getattr(call, "parameters", {}) or {}
+            endpoint = parameters.get("endpoint")
+            if endpoint and endpoint not in endpoints:
+                endpoints.append(str(endpoint))
+        return endpoints
+
+    @staticmethod
+    def _build_evidence_summary(
+        intermediate_results: List[str],
+        supporting_variables: List[str],
+        supporting_time_windows: List[Dict[str, str]],
+    ) -> str:
+        parts: List[str] = []
+        if supporting_variables:
+            parts.append(f"variables={', '.join(supporting_variables)}")
+        if supporting_time_windows:
+            rendered_windows = [
+                f"{item.get('name', 'window')}:{item.get('start', '')}->{item.get('end', '')}"
+                for item in supporting_time_windows
+            ]
+            parts.append(f"time_windows={'; '.join(rendered_windows)}")
+        if intermediate_results:
+            parts.append(f"observations={len(intermediate_results)}")
+        return " | ".join(parts)
+
+    @staticmethod
+    def _normalize_final_answer(final_answer: Any) -> Any:
+        if isinstance(final_answer, str):
+            stripped = final_answer.strip()
+            if stripped.startswith("{") and stripped.endswith("}"):
+                try:
+                    return json.loads(stripped)
+                except Exception:
+                    return stripped
+            return stripped
+        return final_answer

@@ -1,0 +1,102 @@
+{
+  "catalog_name": "homework2_platform_endpoint_catalog",
+  "version": "1.0.0",
+  "endpoints": [
+    {
+      "name": "health",
+      "route": "/api/health",
+      "purpose": "Platform health check",
+      "best_for": ["availability check"]
+    },
+    {
+      "name": "summary",
+      "route": "/api/summary",
+      "purpose": "Platform overview and high-level summary",
+      "best_for": ["platform summary", "station summary", "entry point"]
+    },
+    {
+      "name": "latest",
+      "route": "/api/latest",
+      "purpose": "Latest point values",
+      "best_for": ["latest value", "nearest observation", "point-time lookup"]
+    },
+    {
+      "name": "point_hourly",
+      "route": "/api/point-hourly",
+      "purpose": "Point-level time-window history or hourly aggregation",
+      "best_for": ["single variable stat", "history query", "comparison", "trend"]
+    },
+    {
+      "name": "station_hourly",
+      "route": "/api/station-hourly",
+      "purpose": "Station-level hourly aggregate history",
+      "best_for": ["aggregate comparison", "station summary"]
+    },
+    {
+      "name": "daily_report",
+      "route": "/api/daily-report",
+      "purpose": "Report-oriented daily summaries",
+      "best_for": ["daily report", "business explanation"]
+    },
+    {
+      "name": "forecast",
+      "route": "/api/forecast",
+      "purpose": "Forecast output",
+      "best_for": ["prediction", "future value"]
+    },
+    {
+      "name": "forecast_cost",
+      "route": "/api/forecast-cost",
+      "purpose": "Forecast with cost context",
+      "best_for": ["economic forecast", "cost explanation"]
+    },
+    {
+      "name": "advice",
+      "route": "/api/advice",
+      "purpose": "Operational advice or recommendation",
+      "best_for": ["recommendation", "business suggestion"]
+    },
+    {
+      "name": "anomalies",
+      "route": "/api/anomalies",
+      "purpose": "Anomaly detection result surface",
+      "best_for": ["anomaly query", "abnormal segment query"]
+    },
+    {
+      "name": "forecast_evaluation",
+      "route": "/api/forecast-evaluation",
+      "purpose": "Forecast quality or evaluation result",
+      "best_for": ["forecast validation", "model quality"]
+    },
+    {
+      "name": "supply_forecast",
+      "route": "/api/supply-forecast",
+      "purpose": "Supply-side forecast result",
+      "best_for": ["supply prediction"]
+    },
+    {
+      "name": "energy_value",
+      "route": "/api/energy-value",
+      "purpose": "Economic or business value interpretation",
+      "best_for": ["business explanation", "value analysis"]
+    },
+    {
+      "name": "prices",
+      "route": "/api/prices",
+      "purpose": "Price data lookup",
+      "best_for": ["price trend", "cost relation", "economic explanation"]
+    },
+    {
+      "name": "system_status",
+      "route": "/api/system-status",
+      "purpose": "Current system status",
+      "best_for": ["system state", "health context"]
+    },
+    {
+      "name": "streaming_status",
+      "route": "/api/streaming-status",
+      "purpose": "Streaming ingestion status",
+      "best_for": ["pipeline status", "data freshness"]
+    }
+  ]
+}
