@@ -64,7 +64,7 @@ class ExecuteRequest(BaseModel):
 class LLMRuntimeSettings(BaseModel):
     base_url: str = "https://dashscope.aliyuncs.com/compatible-mode/v1"
     api_key: Optional[str] = None
-    model: str = "qwen3.6-plus"
+    model: str = "qwen3.5-flash"
     temperature: float = 0.7
     max_tokens: int = 4096
     top_p: Optional[float] = 1.0
@@ -366,16 +366,20 @@ async def update_llm_settings(body: LLMRuntimeSettings):
 @app.post("/v1/agent/execute")
 async def execute_agent(request: ExecuteRequest):
     """流式执行智能体（SSE）- 前端兼容接口"""
-    session_memory = await get_session_memory(request.session_id, request.user_id)
-    executor = ConfigAgentExecutor(agent=AGENT_CONFIG, user_id=request.user_id, db=None)
+    try:
+        session_memory = await get_session_memory(request.session_id, request.user_id)
+        executor = ConfigAgentExecutor(agent=AGENT_CONFIG, user_id=request.user_id, db=None)
 
-    workspace_files = file_storage.list_files(settings.agent_id, request.session_id)
-    context = build_execution_context(
-        request_context=request.context,
-        message_content=request.message_content,
-        workspace_files=workspace_files,
-        question_text=request.input,
-    )
+        workspace_files = file_storage.list_files(settings.agent_id, request.session_id)
+        context = build_execution_context(
+            request_context=request.context,
+            message_content=request.message_content,
+            workspace_files=workspace_files,
+            question_text=request.input,
+        )
+    except Exception as exc:
+        logger.exception(f"execute_agent setup failed: {exc}")
+        raise HTTPException(status_code=500, detail=f"execute_agent setup failed: {exc}") from exc
 
     async def generate():
         try:
@@ -415,9 +419,13 @@ async def info():
 @app.post("/api/v1/chat/stream")
 async def chat_stream(request: ChatRequest):
     """流式对话接口（SSE）"""
-    session_memory = await get_session_memory(request.session_id, request.user_id)
-    executor = ConfigAgentExecutor(agent=AGENT_CONFIG, user_id=request.user_id, db=None)
-    workspace_files = file_storage.list_files(settings.agent_id, request.session_id)
+    try:
+        session_memory = await get_session_memory(request.session_id, request.user_id)
+        executor = ConfigAgentExecutor(agent=AGENT_CONFIG, user_id=request.user_id, db=None)
+        workspace_files = file_storage.list_files(settings.agent_id, request.session_id)
+    except Exception as exc:
+        logger.exception(f"chat_stream setup failed: {exc}")
+        raise HTTPException(status_code=500, detail=f"chat_stream setup failed: {exc}") from exc
 
     async def generate():
         try:

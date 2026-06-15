@@ -4,7 +4,8 @@ Homework2 platform integration tool.
 Exposes a small, stable surface for homework3 so the agent can reference
 the existing distributed data platform built in homework2.
 """
-from typing import Any, Dict, List
+from datetime import datetime
+from typing import Any, Dict, List, Optional
 
 import httpx
 
@@ -97,6 +98,79 @@ class Homework2PlatformTool(BaseBuiltinTool):
             "available_endpoints": sorted(self.ENDPOINT_MAP.keys()),
         }
 
+    @staticmethod
+    def _parse_timestamp(value: Any) -> Optional[datetime]:
+        if value is None:
+            return None
+        text = str(value).strip()
+        if not text:
+            return None
+        normalized = text.replace("Z", "+00:00").replace(" ", "T")
+        try:
+            return datetime.fromisoformat(normalized)
+        except ValueError:
+            return None
+
+    def _filter_point_hourly_rows(self, rows: List[Dict[str, Any]], params: Dict[str, Any]) -> List[Dict[str, Any]]:
+        point_id = params.get("point_id")
+        start_time = self._parse_timestamp(params.get("start_time"))
+        end_time = self._parse_timestamp(params.get("end_time"))
+
+        filtered = rows
+        if point_id:
+            filtered = [row for row in filtered if row.get("point_id") == point_id]
+
+        if start_time or end_time:
+            next_rows: List[Dict[str, Any]] = []
+            for row in filtered:
+                row_time = self._parse_timestamp(row.get("hour_bucket"))
+                if row_time is None:
+                    continue
+                if start_time and row_time < start_time:
+                    continue
+                if end_time and row_time > end_time:
+                    continue
+                next_rows.append(row)
+            filtered = next_rows
+
+        filtered.sort(key=lambda row: str(row.get("hour_bucket") or ""))
+        return filtered
+
+    def _apply_client_side_safeguards(
+        self,
+        endpoint: str,
+        params: Dict[str, Any],
+        payload: Any,
+    ) -> Dict[str, Any]:
+        if endpoint != "point_hourly" or not isinstance(payload, dict):
+            return {
+                "payload": payload,
+                "meta": {},
+            }
+
+        rows = payload.get("data")
+        if not isinstance(rows, list):
+            return {
+                "payload": payload,
+                "meta": {},
+            }
+
+        filtered_rows = self._filter_point_hourly_rows(rows, params)
+        next_payload = dict(payload)
+        next_payload["data"] = filtered_rows
+        return {
+            "payload": next_payload,
+            "meta": {
+                "client_side_filtered": True,
+                "client_side_row_count": len(filtered_rows),
+                "client_side_filters": {
+                    "point_id": params.get("point_id"),
+                    "start_time": params.get("start_time"),
+                    "end_time": params.get("end_time"),
+                },
+            },
+        }
+
     def query_platform_api(self, arguments: Dict[str, Any]) -> Dict[str, Any]:
         endpoint = str(arguments.get("endpoint", "")).strip()
         params = arguments.get("params") or {}
@@ -115,13 +189,15 @@ class Homework2PlatformTool(BaseBuiltinTool):
             response = httpx.get(url, params=params, timeout=30.0)
             response.raise_for_status()
             payload = response.json()
+            safeguard = self._apply_client_side_safeguards(endpoint, params, payload)
             logger.info(f"Homework2PlatformTool: queried {endpoint} -> {url}")
             return {
                 "success": True,
                 "endpoint": endpoint,
                 "url": str(response.url),
                 "status_code": response.status_code,
-                "data": payload,
+                "data": safeguard["payload"],
+                "meta": safeguard["meta"],
             }
         except httpx.HTTPStatusError as exc:
             detail = exc.response.text

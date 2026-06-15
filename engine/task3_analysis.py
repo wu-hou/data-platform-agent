@@ -68,6 +68,9 @@ class Task3Analyzer:
 
     BUSINESS_RULES = ["原因", "解释", "建议", "报告", "成本", "价格", "forecast", "business", "value"]
 
+    STARTUP_RESPONSE_KEYWORDS = ["启动后", "启停后", "响应", "有效响应", "形成响应"]
+    STARTUP_WINDOW_MINUTES = 60
+
     @classmethod
     def analyze(cls, question: str) -> QuestionAnalysis:
         normalized = str(question or "").strip()
@@ -181,16 +184,25 @@ class Task3Analyzer:
     def _infer_task_type(cls, question: str) -> str:
         lowered = question.lower()
         business_hits = any(token.lower() in lowered for token in cls.BUSINESS_RULES)
+        has_binary_state_comparison = ("=1" in question and "=0" in question)
+        if cls._is_startup_response_question(question):
+            return "comparison"
         has_state_terms = any(token in question for token in ["启动", "停机", "状态", "运行"]) or any(
             token in lowered for token in ["state", "running", "stopped"]
         )
         has_relative_window = any(token in question for token in ["前后", "之前", "之后", "分钟内", "小时内"])
-        has_change_metric = any(token in question for token in ["变化", "差值", "均值变化", "比较", "更高", "更低"])
+        has_change_metric = any(token in question for token in ["变化", "差值", "均值变化", "比较", "更高", "更低", "不同", "明显不同", "波动范围"])
 
         if business_hits and not has_state_terms:
             return "business_explanation"
 
+        if has_binary_state_comparison and ("?" in question or "是否" in question or has_change_metric):
+            return "comparison"
+
         if has_state_terms and (has_relative_window or has_change_metric):
+            return "comparison"
+
+        if has_state_terms and any(token in question for token in ["不同", "明显不同", "波动范围"]):
             return "comparison"
 
         if any(
@@ -235,6 +247,11 @@ class Task3Analyzer:
         lowered = question.lower()
         implicit: List[str] = []
         explicit_text = " ".join(explicit_variables).lower()
+        burner_index = cls._extract_burner_index(question)
+        if cls._is_startup_response_question(question) and burner_index is not None:
+            for variable in (f"Op_Burner_{burner_index}", f"Burner_Load_{burner_index}"):
+                if variable.lower() not in explicit_text:
+                    implicit.append(variable)
 
         if "启动" in question or "停机" in question or "状态" in question:
             if "jz_run" not in explicit_text:
@@ -317,6 +334,16 @@ class Task3Analyzer:
             if candidate not in windows:
                 windows.append(candidate)
 
+        burner_index = Task3Analyzer._extract_burner_index(question)
+        if Task3Analyzer._is_startup_response_question(question) and burner_index is not None:
+            for candidate in (
+                {"name": "startup_event_anchor", "start": f"Op_Burner_{burner_index}:0->1", "end": f"Op_Burner_{burner_index}:0->1"},
+                {"name": "startup_window_before_minutes", "start": f"-{Task3Analyzer.STARTUP_WINDOW_MINUTES}m", "end": "anchor"},
+                {"name": "startup_window_after_minutes", "start": "anchor", "end": f"+{Task3Analyzer.STARTUP_WINDOW_MINUTES}m"},
+            ):
+                if candidate not in windows:
+                    windows.append(candidate)
+
         return windows
 
     @staticmethod
@@ -346,6 +373,9 @@ class Task3Analyzer:
             planning.append(f"Resolve final variable set: {', '.join(resolved_variables)}.")
         if time_windows:
             planning.append("Resolve exact or relative time windows before query execution.")
+        if any(item.get("name") == "startup_event_anchor" for item in time_windows):
+            planning.append("Find the burner startup anchor from the target 0->1 transition before judging response.")
+            planning.append("Compare Burner_Load and related response signals in the before/after windows around startup.")
         if conditions:
             planning.append(f"Apply explicit conditions: {'; '.join(conditions)}.")
         if metrics:
@@ -433,3 +463,23 @@ class Task3Analyzer:
                     return stripped
             return stripped
         return final_answer
+
+    @classmethod
+    def _is_startup_response_question(cls, question: str) -> bool:
+        lowered = str(question or "").lower()
+        return (
+            any(token in str(question or "") for token in cls.STARTUP_RESPONSE_KEYWORDS)
+            and ("燃烧器" in str(question or "") or "burner" in lowered)
+        )
+
+    @staticmethod
+    def _extract_burner_index(question: str):
+        text = str(question or "")
+        for pattern in (r"(\d+)\s*号燃烧器", r"burner[_\s-]?(\d+)"):
+            match = re.search(pattern, text, flags=re.IGNORECASE)
+            if match:
+                try:
+                    return int(match.group(1))
+                except ValueError:
+                    return None
+        return None

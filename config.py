@@ -53,7 +53,7 @@ class Settings(BaseSettings):
     # LLM 配置（OpenAI-compatible Chat Completions）
     llm_base_url: str = Field(default="https://dashscope.aliyuncs.com/compatible-mode/v1", env="LLM_BASE_URL")
     llm_api_key: Optional[str] = Field(default=None, env="LLM_API_KEY")
-    llm_model: str = Field(default="qwen3.6-plus", env="LLM_MODEL")
+    llm_model: str = Field(default="qwen3.5-flash", env="LLM_MODEL")
     llm_temperature: float = Field(default=0.7, env="LLM_TEMPERATURE")
     llm_max_tokens: int = Field(default=4096, env="LLM_MAX_TOKENS")
     llm_top_p: Optional[float] = Field(default=1.0, env="LLM_TOP_P")
@@ -70,7 +70,7 @@ class Settings(BaseSettings):
     session_store_path: Optional[str] = Field(default=None, env="SESSION_STORE_PATH")
 
     # 作业2数据智能平台集成配置
-    homework2_platform_base_url: str = Field(default="http://123.60.143.194:18080", env="HOMEWORK2_PLATFORM_BASE_URL")
+    homework2_platform_base_url: str = Field(default="http://123.60.31.25:18080", env="HOMEWORK2_PLATFORM_BASE_URL")
     homework2_project_dir: str = Field(default="/home/student/data-platform", env="HOMEWORK2_PROJECT_DIR")
     homework2_data_dir: str = Field(default="/home/student/作业2数据", env="HOMEWORK2_DATA_DIR")
     homework2_dataset_summary: str = Field(

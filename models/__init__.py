@@ -1,3 +1,7 @@
-from .database import Database
+"""Lightweight package init for model schemas.
 
-__all__ = ['Database']
+Keep database helpers out of package import side effects so the standalone
+agent can run without MongoDB-specific dependencies during local evaluation.
+"""
+
+__all__ = []

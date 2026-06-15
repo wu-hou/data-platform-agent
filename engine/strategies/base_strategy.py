@@ -475,10 +475,6 @@ class BaseExecutionStrategy(ABC):
         kb_tool_count = 0
 
         external_skill_count = 0
-        if self.context.external_skill_runtime:
-            tool_definitions.append(self.context.external_skill_runtime.get_tool_definition())
-            tool_executor_map[RUN_EXTERNAL_SKILL_SCRIPT_TOOL] = self._build_tool_execution_spec("__external_skill__")
-            external_skill_count = 1
 
         a2a_count = 0
 
