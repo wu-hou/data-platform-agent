@@ -10,7 +10,7 @@ from typing import Dict, Any, List, Optional
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, UploadFile, File
+from fastapi import FastAPI, HTTPException, UploadFile, File, Request
 from fastapi.responses import StreamingResponse, Response, FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
@@ -24,6 +24,7 @@ from engine.task3_analysis import Task3Analyzer
 from models.config_session import Message
 from utils.logger import setup_logging, get_logger
 from utils.file_storage import FileStorageManager
+from builtin_tools.tools.homework2_platform_tool import Homework2PlatformTool
 
 file_storage = FileStorageManager()
 
@@ -414,6 +415,21 @@ async def info():
         "version": settings.version,
         "template": settings.template_type,
     }
+
+
+@app.get("/api/v1/homework2/platform-overview")
+async def homework2_platform_overview():
+    """Return the Homework 2 platform connection metadata for the frontend."""
+    tool = Homework2PlatformTool(workspace_dir=str(PROJECT_ROOT))
+    return tool.get_platform_overview()
+
+
+@app.get("/api/v1/homework2/endpoints/{endpoint}")
+async def homework2_platform_endpoint(endpoint: str, request: Request):
+    """Proxy selected Homework 2 platform APIs through the local backend."""
+    tool = Homework2PlatformTool(workspace_dir=str(PROJECT_ROOT))
+    params = dict(request.query_params)
+    return tool.query_platform_api({"endpoint": endpoint, "params": params})
 
 
 @app.post("/api/v1/chat/stream")
