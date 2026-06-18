@@ -112,7 +112,7 @@ class Homework2PlatformTool(BaseBuiltinTool):
             return None
 
     def _filter_point_hourly_rows(self, rows: List[Dict[str, Any]], params: Dict[str, Any]) -> List[Dict[str, Any]]:
-        point_id = params.get("point_id")
+        point_id = params.get("point_id") or params.get("point_name") or params.get("variable")
         start_time = self._parse_timestamp(params.get("start_time"))
         end_time = self._parse_timestamp(params.get("end_time"))
 
@@ -164,16 +164,28 @@ class Homework2PlatformTool(BaseBuiltinTool):
                 "client_side_filtered": True,
                 "client_side_row_count": len(filtered_rows),
                 "client_side_filters": {
-                    "point_id": params.get("point_id"),
+                    "point_id": params.get("point_id") or params.get("point_name") or params.get("variable"),
                     "start_time": params.get("start_time"),
                     "end_time": params.get("end_time"),
                 },
             },
         }
 
+    @staticmethod
+    def _normalize_point_params(endpoint: str, params: Dict[str, Any]) -> Dict[str, Any]:
+        if endpoint != "point_hourly":
+            return params
+        normalized = dict(params)
+        if not normalized.get("point_id"):
+            for alias in ("point_name", "variable", "point"):
+                if normalized.get(alias):
+                    normalized["point_id"] = normalized[alias]
+                    break
+        return normalized
+
     def query_platform_api(self, arguments: Dict[str, Any]) -> Dict[str, Any]:
         endpoint = str(arguments.get("endpoint", "")).strip()
-        params = arguments.get("params") or {}
+        params = self._normalize_point_params(endpoint, arguments.get("params") or {})
         if endpoint not in self.ENDPOINT_MAP:
             return {
                 "success": False,

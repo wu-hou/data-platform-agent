@@ -142,7 +142,7 @@ class Task3Analyzer:
     ) -> Dict[str, Any]:
         analysis = dict(analysis or {})
         supporting_variables = list(dict.fromkeys(analysis.get("resolved_variables") or analysis.get("explicit_variables") or []))
-        supporting_time_windows = analysis.get("time_windows") or []
+        supporting_time_windows = cls._normalize_supporting_time_windows(analysis.get("time_windows") or [])
         planning = analysis.get("planning") or []
         intermediate_results = cls._collect_intermediate_results(tool_calls, memory_messages)
         used_tools = cls._collect_used_tools(tool_calls)
@@ -163,6 +163,7 @@ class Task3Analyzer:
             "supporting_variables": supporting_variables,
             "supporting_time_windows": supporting_time_windows,
             "final_answer": final_answer_value,
+            "human_readable_answer": cls.to_human_readable_answer(final_answer_value),
         }
 
     @classmethod
@@ -171,14 +172,274 @@ class Task3Analyzer:
             "Structured result:",
             json.dumps(payload, ensure_ascii=False, indent=2),
         ]
-        final_answer = payload.get("final_answer")
-        if isinstance(final_answer, dict):
-            final_text = json.dumps(final_answer, ensure_ascii=False)
-        else:
-            final_text = str(final_answer)
+        final_text = payload.get("human_readable_answer") or cls.to_human_readable_answer(payload.get("final_answer"))
         lines.append("")
         lines.append(f"Final answer: {final_text}")
         return "\n".join(lines)
+
+    @classmethod
+    def to_human_readable_answer(cls, final_answer: Any) -> str:
+        value = cls._normalize_final_answer(final_answer)
+        if value is None or value == "":
+            return "--"
+        if isinstance(value, str):
+            return value
+        if not isinstance(value, dict):
+            return str(value)
+
+        def window_text(window: Dict[str, Any] | None) -> str:
+            if not isinstance(window, dict):
+                return "--"
+            return f"{window.get('start', '--')} 至 {window.get('end', '--')}"
+
+        def metric_text(metric: Any) -> str:
+            return {
+                "max": "最大值",
+                "min": "最小值",
+                "mean": "平均值",
+                "avg": "平均值",
+                "range": "波动范围",
+                "std": "标准差",
+                "exists": "是否存在",
+                "count": "数量",
+                "ratio": "占比",
+            }.get(metric, str(metric))
+
+        if value.get("target_state_variable") and isinstance(value.get("paths"), dict):
+            lines = [
+                f"围绕 {value['target_state_variable']} 在 {value.get('event_time') or '--'} 的事件进行响应分析，结论为"
+                f"{'已形成有效响应' if value.get('consistent_response') else '未形成有效响应'}。"
+            ]
+            if value.get("rule"):
+                lines.append(f"判定依据：{value['rule']}")
+            for path_name, payload in value["paths"].items():
+                result = payload.get("result") if isinstance(payload, dict) else {}
+                variable = payload.get("variable", path_name) if isinstance(payload, dict) else path_name
+                parts = [f"{variable}：{'已观察到响应' if result.get('found') else '未观察到响应'}"]
+                if "baseline" in result:
+                    parts.append(f"基线 {result['baseline']}")
+                if "threshold_delta" in result:
+                    parts.append(f"阈值变化 {result['threshold_delta']}")
+                if result.get("direction"):
+                    direction_text = {"up": "上升", "down": "下降"}.get(result["direction"], result["direction"])
+                    parts.append(f"方向 {direction_text}")
+                lines.append(" - " + "，".join(parts))
+            return "\n".join(lines)
+
+        if {"aggregation_rule", "paths", "conclusion"} <= set(value.keys()):
+            lines = [f"结论：{value.get('conclusion', '--')}。"]
+            lines.append(f"聚合规则：{value.get('aggregation_rule', '--')}")
+            if value.get("support_count") is not None:
+                lines.append(f"支撑路径数：{value.get('support_count')}")
+            for name, detail in (value.get("paths") or {}).items():
+                lines.append(f" - {name}：{json.dumps(detail, ensure_ascii=False)}")
+            return "\n".join(lines)
+
+        if value.get("state_variable") and value.get("target_variable") and isinstance(value.get("target_value_at_event"), dict):
+            return (
+                f"{value['state_variable']} 在 {value.get('event_time') or value.get('time') or '--'} "
+                f"发生 {value.get('transition') or '状态切换'}，当时 {value['target_variable']} 的值为 "
+                f"{value['target_value_at_event'].get('value')}。"
+            )
+
+        if value.get("state_variable") and "time" in value and "transition" in value and "target_variable" not in value:
+            return (
+                f"{value['state_variable']} 首次发生 {value.get('transition', '状态切换')} 的时间点为 "
+                f"{value.get('time', '--')}。"
+            )
+
+        if value.get("variable") and value.get("metric") and "value" in value:
+            return (
+                f"{value['variable']} 在 {window_text(value.get('time_window'))} 的{metric_text(value.get('metric'))}"
+                f"是 {value.get('value')}，共 {value.get('record_count', 0)} 条记录。"
+            )
+
+        if value.get("variable") and value.get("metric") == "exists" and "answer" in value:
+            return (
+                f"{value['variable']} 在 {window_text(value.get('time_window'))} 内"
+                f"{'存在' if value.get('answer') else '不存在'}满足“{value.get('condition', '--')}”的记录。"
+                f"命中 {value.get('matched_count', 0)} 条，总记录 {value.get('total_count', 0)} 条。"
+            )
+
+        if value.get("state_variable") and isinstance(value.get("nearest_record"), dict):
+            return (
+                f"在 {value.get('query_time', '--')} 附近，{value['state_variable']} 最近一条状态记录时间为 "
+                f"{value['nearest_record'].get('time', '--')}，取值为 {value['nearest_record'].get('value', '--')}。"
+                f"{'因此目标状态判断为“是”。' if value.get('answer') is True else ('因此目标状态判断为“否”。' if value.get('answer') is False else '')}"
+            )
+
+        if value.get("state_variable") and value.get("target_variable") and isinstance(value.get("target_value_at_event"), dict):
+            return (
+                f"{value['state_variable']} 在 {value.get('event_time') or value.get('time') or '--'} "
+                f"发生 {value.get('transition') or '状态切换'}，当时 {value['target_variable']} 的值为 "
+                f"{value['target_value_at_event'].get('value')}。"
+            )
+
+        if "state_1_range" in value and "state_0_range" in value:
+            larger_range = value.get("larger_range", "--")
+            obvious = value.get("obvious_difference")
+            summary = "明显不同" if obvious else "没有明显不同"
+            return (
+                f"比较 Op_Burner_2=1 和 Op_Burner_2=0 两种状态下，Boiler_S_Temp_1 的波动范围{summary}。"
+                f"其中，Op_Burner_2=1 时波动范围为 {value.get('state_1_range')}，"
+                f"Op_Burner_2=0 时波动范围为 {value.get('state_0_range')}，"
+                f"相对差异为 {value.get('relative_range_difference')}。"
+                f"{larger_range} 状态下的波动更大。"
+                f"{'判定依据：' + value.get('criterion') if value.get('criterion') else ''}"
+            )
+
+        if value.get("state_variable") and isinstance(value.get("mean_result"), dict):
+            result = value["mean_result"]
+            return (
+                f"{value['state_variable']} 在 {value.get('event_time') or '--'} 发生事件后，"
+                f"{result.get('variable')} 在 {window_text(result.get('time_window'))} 内的{metric_text(result.get('metric'))}为 {result.get('value')}，"
+                f"共 {result.get('record_count', 0)} 条记录。"
+            )
+
+        if value.get("event_time") and "range" in value:
+            return (
+                f"以 {value['event_time']} 为起点的窗口 {window_text(value.get('window'))} 内，共 {value.get('record_count', 0)} 条记录，"
+                f"波动范围为 {value.get('range')}，最大值 {value.get('max')}，最小值 {value.get('min')}。"
+            )
+
+        if value.get("event_time") and value.get("condition") and "exists" in value:
+            if value.get("exists"):
+                return (
+                    f"从 {value['event_time']} 开始的窗口 {window_text(value.get('window'))} 内，存在满足“{value['condition']}”的记录；"
+                    f"首次出现时间为 {value.get('first_time', '--')}。"
+                )
+            return (
+                f"从 {value['event_time']} 开始的窗口 {window_text(value.get('window'))} 内，没有出现满足“{value['condition']}”的记录。"
+            )
+
+        if {"segment_count_total", "segments"} <= set(value.keys()):
+            return f"共识别出 {value.get('segment_count_total', 0)} 段满足“{value.get('condition', '目标条件')}”的时间段。"
+
+        if {"segment_count_total", "segments_preview"} <= set(value.keys()):
+            return f"共识别出 {value.get('segment_count_total', 0)} 段满足目标条件的时间段，当前展示前 {len(value.get('segments_preview') or [])} 段作为证据。"
+
+        if {"condition", "first_5_windows", "window_count_returned"} <= set(value.keys()):
+            return f"共找到 {value.get('window_count_returned', 0)} 个满足“{value.get('condition', '--')}”的窗口，当前展示前 {len(value.get('first_5_windows') or [])} 个。"
+
+        if {"source_variable", "target_variable", "sync_same_direction"} <= set(value.keys()):
+            return (
+                f"{value.get('source_variable')} 对应窗口 {window_text(value.get('source_window'))} 内，与 "
+                f"{value.get('target_variable')} 在同窗口内的变化方向"
+                f"{'一致' if value.get('sync_same_direction') else '不一致'}。"
+            )
+
+        if {"count", "duration_minutes", "start", "end", "found"} <= set(value.keys()):
+            if value.get("found"):
+                return (
+                    f"找到满足条件的状态持续区间，共 {value.get('count', 0)} 条记录，"
+                    f"从 {value.get('start', '--')} 到 {value.get('end', '--')}，持续 {value.get('duration_minutes', 0)} 分钟。"
+                )
+            return "未找到满足条件的状态持续区间。"
+
+        if {"events", "faster_stabilization", "stable_time"} <= set(value.keys()):
+            return (
+                f"比较启动/停机相关事件后，"
+                f"{'启动后的稳定速度更快' if value.get('faster_stabilization') else '停机后的稳定速度更快或无明显优势'}。"
+                f"关键稳定时间为 {value.get('stable_time', '--')}。"
+            )
+
+        if {"after_start", "after_stop", "same_direction", "start_event", "stop_event"} <= set(value.keys()):
+            return (
+                f"比较启动事件 {value.get('start_event', '--')} 与停机事件 {value.get('stop_event', '--')} 后的变化，"
+                f"{'两者方向一致' if value.get('same_direction') else '两者方向不一致'}。"
+            )
+
+        if {"difference_type", "segment_count_total", "state_variable", "threshold", "variables"} <= set(value.keys()):
+            return (
+                f"围绕 {value.get('state_variable', '--')} 进行多条件异常分析，识别到 {value.get('segment_count_total', 0)} 段"
+                f"{value.get('difference_type', '异常差异')}，判定阈值为 {value.get('threshold', '--')}。"
+            )
+
+        if {"event_time", "paths", "reasonable_response"} <= set(value.keys()):
+            lines = [
+                f"在 {value.get('event_time', '--')} 的事件后，"
+                f"{'形成了合理响应' if value.get('reasonable_response') else '未形成合理响应'}。"
+            ]
+            if value.get("response_order"):
+                lines.append(f"响应顺序：{value.get('response_order')}")
+            for name, detail in (value.get("paths") or {}).items():
+                lines.append(f" - {name}：{json.dumps(detail, ensure_ascii=False)}")
+            return "\n".join(lines)
+
+        if value.get("transformation") and isinstance(value.get("variables"), dict):
+            lines = [
+                f"{value.get('state_variable') or '目标状态变量'} "
+                f"{'在 ' + value['event_time'] if value.get('event_time') else ''} 对应的 {value['transformation']} 分析结果如下："
+            ]
+            for variable_name, detail in value["variables"].items():
+                if not isinstance(detail, dict):
+                    lines.append(f" - {variable_name}：{detail}")
+                    continue
+                if {"running", "stopped", "mean_difference", "obvious_difference"} <= set(detail.keys()):
+                    lines.append(
+                        f" - {variable_name}：运行状态均值 {detail.get('running', {}).get('mean', '--')}，"
+                        f"停机状态均值 {detail.get('stopped', {}).get('mean', '--')}，"
+                        f"{'差异明显' if detail.get('obvious_difference') else '差异不明显'}。"
+                    )
+                    continue
+                if {"running_anomaly_count", "stopped_anomaly_count", "running_ratio", "mainly_running"} <= set(detail.keys()):
+                    lines.append(
+                        f" - {variable_name}：运行期异常 {detail.get('running_anomaly_count', 0)} 次，"
+                        f"停机期异常 {detail.get('stopped_anomaly_count', 0)} 次，"
+                        f"{'异常主要集中在运行期间' if detail.get('mainly_running') else '异常不主要集中在运行期间'}。"
+                    )
+                    continue
+                if "stable" in detail:
+                    lines.append(
+                        f" - {variable_name}：{'较稳定' if detail['stable'] else '不稳定'}，"
+                        f"波动范围 {detail.get('resampled_stats', {}).get('range', '--')}，"
+                        f"标准差 {detail.get('resampled_stats', {}).get('std', '--')}"
+                    )
+                    continue
+                if "rate_intensified" in detail:
+                    lines.append(
+                        f" - {variable_name}：变化速率{'加剧' if detail['rate_intensified'] else '未加剧'}，"
+                        f"前段平均绝对变化率 {detail.get('early_abs_rate_mean', '--')}，"
+                        f"后段为 {detail.get('late_abs_rate_mean', '--')}"
+                    )
+                    continue
+                if "segment_count_total" in detail:
+                    lines.append(
+                        f" - {variable_name}：阈值 {detail.get('threshold', '--')}，"
+                        f"命中时间段 {detail.get('segment_count_total', 0)} 段"
+                    )
+                    continue
+                if {"removed_count", "threshold_after_removal", "before_abnormal_count", "after_segment_count_total"} <= set(detail.keys()):
+                    lines.append(
+                        f" - {variable_name}：剔除异常点 {detail.get('removed_count', 0)} 个后，"
+                        f"阈值按 {detail.get('threshold_after_removal', '--')} 判断，"
+                        f"异常段数仍为 {detail.get('after_segment_count_total', 0)} 段。"
+                    )
+                    continue
+                lines.append(f" - {variable_name}：{json.dumps(detail, ensure_ascii=False)}")
+            if "obvious_difference" in value:
+                lines.append(f"总体判断：{'存在明显差异' if value['obvious_difference'] else '不存在明显差异'}。")
+            if "mainly_concentrated_in_running" in value:
+                lines.append(
+                    f"总体判断：{'异常主要集中在运行期间' if value['mainly_concentrated_in_running'] else '异常不主要集中在运行期间'}。"
+                )
+            if "conclusion_changed" in value:
+                lines.append(f"总体判断：{'结论发生变化' if value['conclusion_changed'] else '结论未发生变化'}。")
+            if "stable" in value:
+                lines.append(f"总体判断：{'整体较稳定' if value['stable'] else '整体不稳定'}。")
+            if "exists" in value:
+                lines.append(f"总体判断：{'存在目标现象' if value['exists'] else '不存在目标现象'}。")
+            return "\n".join(lines)
+
+        if value.get("condition") and "exists" in value:
+            if value.get("exists"):
+                return f"{window_text(value.get('window'))} 内存在满足“{value['condition']}”的记录。"
+            return f"{window_text(value.get('window'))} 内没有满足“{value['condition']}”的记录。"
+
+        if "answer" in value and not isinstance(value["answer"], (dict, list)):
+            return f"答案是 {value['answer']}。"
+
+        return json.dumps(value, ensure_ascii=False)
 
     @classmethod
     def _infer_task_type(cls, question: str) -> str:
@@ -315,7 +576,7 @@ class Task3Analyzer:
         for match in point_pattern.finditer(question):
             point = match.group(1)
             candidate = {"name": "query_time", "start": point, "end": point}
-            if candidate not in windows:
+            if not windows and candidate not in windows:
                 windows.append(candidate)
 
         relative_window_pattern = re.compile(r"前后\s*(\d+)\s*分钟")
@@ -345,6 +606,47 @@ class Task3Analyzer:
                     windows.append(candidate)
 
         return windows
+
+    @classmethod
+    def _normalize_supporting_time_windows(cls, windows: List[Dict[str, str]]) -> List[Dict[str, str]]:
+        if not windows:
+            return []
+
+        normalized: List[Dict[str, str]] = []
+        for item in windows:
+            if not isinstance(item, dict):
+                continue
+            name = item.get("name") or "query_window"
+            start = cls._to_iso_z(item.get("start"))
+            end = cls._to_iso_z(item.get("end"))
+            if not start or not end:
+                continue
+            normalized.append({"name": name, "start": start, "end": end})
+
+        query_windows = [item for item in normalized if item.get("name") == "query_window"]
+        if query_windows:
+            return query_windows[:1]
+        query_times = [item for item in normalized if item.get("name") == "query_time"]
+        if query_times:
+            return query_times[:1]
+        return normalized
+
+    @staticmethod
+    def _to_iso_z(value: Any) -> str:
+        if value is None:
+            return ""
+        text = str(value).strip()
+        if not text or "anchor" in text or "->" in text or text.startswith(("+", "-")):
+            return text
+        if text.endswith("Z") and "T" in text:
+            return text
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}", text):
+            return text.replace(" ", "T") + ":00Z"
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}", text):
+            return text + ":00Z"
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", text):
+            return text + "T00:00:00Z"
+        return text
 
     @staticmethod
     def _build_planning(
@@ -461,6 +763,12 @@ class Task3Analyzer:
                     return json.loads(stripped)
                 except Exception:
                     return stripped
+            fenced_match = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", stripped, flags=re.DOTALL)
+            if fenced_match:
+                try:
+                    return json.loads(fenced_match.group(1))
+                except Exception:
+                    pass
             return stripped
         return final_answer
 

@@ -11,7 +11,9 @@ agent-frontend/node_modules/
 agent-frontend/build/
 
 workspaces/
+data/positions/
 *.log
+tmp_*.jsonl
 
 .DS_Store
 Thumbs.db

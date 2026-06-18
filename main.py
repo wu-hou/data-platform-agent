@@ -586,9 +586,15 @@ async def delete_session_file(session_id: str, unique_filename: str):
 # 前端静态文件
 # ============================================================================
 
-_frontend_path = PROJECT_ROOT / "frontend"
-if _frontend_path.exists():
-    app.mount("/", StaticFiles(directory=str(_frontend_path), html=True), name="frontend")
+_frontend_candidates = [
+    PROJECT_ROOT / "frontend",
+    PROJECT_ROOT / "agent-frontend" / "build",
+]
+for _frontend_path in _frontend_candidates:
+    if _frontend_path.exists():
+        app.mount("/", StaticFiles(directory=str(_frontend_path), html=True), name="frontend")
+        logger.info(f"Mounted frontend static files from {_frontend_path}")
+        break
 
 
 # ============================================================================

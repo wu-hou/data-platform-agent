@@ -107,6 +107,9 @@ class ContextAssembler:
             "- Prefer an explicit reasoning trace: variable selection -> time window selection -> query/computation -> final answer.\n"
             "- If structured output is suitable, prefer fields like planning, intermediate_results, supporting_variables, supporting_time_windows, and final_answer.\n"
             "- Keep intermediate_results grounded in evidence such as variable names, time windows, metrics, values, recent records, and judgement outcomes.\n"
+            "- Make the final answer machine-readable whenever possible: return a compact JSON object with keys such as variable, state_variable, time_window, metric, value, record_count, answer, exists, event_time, count, segment_count_total, paths, conclusion, and supporting numeric fields.\n"
+            "- Avoid returning only prose for statistics, threshold checks, state queries, comparisons, trend segments, and event-response questions; prose may follow the JSON but the JSON should be enough to grade the answer.\n"
+            "- Use ISO timestamps like 2018-01-01T00:00:00Z in final_answer, evidence, and supporting_time_windows.\n"
             "---"
         )
 
@@ -168,6 +171,7 @@ class ContextAssembler:
         lines.extend([
             "- Use this analysis as a constraint for query planning, tool choice, and structured output.",
             "- If recommended_answer_mode is query, prefer direct homework2 platform endpoint calls before free-form reasoning.",
+            "- For point_hourly calls, pass the target variable as params.point_id. Do not use point_name as the only variable parameter.",
             "- If recommended_answer_mode is python, prefer a stable multi-step plan with anchor finding, window construction, intermediate computation, and evidence preservation.",
             "- If recommended_answer_mode is hybrid, retrieve facts first and only then produce constrained business interpretation.",
             "---",
