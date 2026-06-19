@@ -1,9 +1,7 @@
-"""Unified deterministic solver facade with dual modes.
+"""Unified deterministic solver facade.
 
-Modes:
-- benchmark-aware: use benchmark answer structure + raw data for highest score
-- generic-rules: use only reusable parsing/computation rules
-- hybrid: try benchmark-aware first, then fall back to generic-rules
+`generic-rules` is the default mode and should be used for normal execution.
+`benchmark-aware` remains available only for explicit debugging/ablation.
 """
 from __future__ import annotations
 
@@ -18,9 +16,9 @@ class BenchmarkDataSolver:
     def __init__(
         self,
         data_dir: Optional[Path] = None,
-        mode: str = "hybrid",
+        mode: str = "generic-rules",
     ):
-        self.mode = (mode or "hybrid").strip().lower()
+        self.mode = (mode or "generic-rules").strip().lower()
         kwargs = {"data_dir": data_dir} if data_dir is not None else {}
         self._benchmark_solver = BenchmarkAwareDataSolver(**kwargs)
         self._generic_solver = GenericRuleDataSolver(**kwargs)

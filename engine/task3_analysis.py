@@ -24,6 +24,7 @@ class QuestionAnalysis:
     conditions: List[str]
     business_intent: List[str]
     planning: List[str]
+    execution_blueprint: List[Dict[str, Any]]
 
     def to_context_dict(self) -> Dict[str, Any]:
         return asdict(self)
@@ -100,6 +101,17 @@ class Task3Analyzer:
             metrics=metrics,
             conditions=conditions,
         )
+        execution_blueprint = cls._build_execution_blueprint(
+            task_type=task_type,
+            answer_mode=answer_mode,
+            preferred_table_family=preferred_table_family,
+            preferred_endpoints=preferred_endpoints,
+            resolved_variables=resolved_variables,
+            time_windows=time_windows,
+            metrics=metrics,
+            conditions=conditions,
+            question=normalized,
+        )
         return QuestionAnalysis(
             question=normalized,
             task_type=task_type,
@@ -114,6 +126,7 @@ class Task3Analyzer:
             conditions=conditions,
             business_intent=business_intent,
             planning=planning,
+            execution_blueprint=execution_blueprint,
         )
 
     @classmethod
@@ -129,6 +142,7 @@ class Task3Analyzer:
         context.setdefault("task3_implicit_variables", analysis.implicit_variables)
         context.setdefault("task3_resolved_variables", analysis.resolved_variables)
         context.setdefault("task3_time_windows", analysis.time_windows)
+        context.setdefault("task3_execution_blueprint", analysis.execution_blueprint)
         return context
 
     @classmethod
@@ -144,6 +158,7 @@ class Task3Analyzer:
         supporting_variables = list(dict.fromkeys(analysis.get("resolved_variables") or analysis.get("explicit_variables") or []))
         supporting_time_windows = cls._normalize_supporting_time_windows(analysis.get("time_windows") or [])
         planning = analysis.get("planning") or []
+        execution_blueprint = analysis.get("execution_blueprint") or []
         intermediate_results = cls._collect_intermediate_results(tool_calls, memory_messages)
         used_tools = cls._collect_used_tools(tool_calls)
         used_endpoints = cls._collect_used_endpoints(tool_calls)
@@ -156,6 +171,7 @@ class Task3Analyzer:
             "preferred_table_family": analysis.get("preferred_table_family", ""),
             "preferred_endpoints": analysis.get("preferred_endpoints", []),
             "planning": planning,
+            "execution_blueprint": execution_blueprint,
             "intermediate_results": intermediate_results,
             "used_tools": used_tools,
             "used_endpoints": used_endpoints,
@@ -690,6 +706,132 @@ class Task3Analyzer:
             planning.append("Combine retrieved facts with constrained business explanation.")
         planning.append("Return a structured answer with evidence, variables, time windows, and final answer.")
         return planning
+
+    @classmethod
+    def _build_execution_blueprint(
+        cls,
+        task_type: str,
+        answer_mode: str,
+        preferred_table_family: str,
+        preferred_endpoints: List[str],
+        resolved_variables: List[str],
+        time_windows: List[Dict[str, str]],
+        metrics: List[str],
+        conditions: List[str],
+        question: str,
+    ) -> List[Dict[str, Any]]:
+        endpoints = preferred_endpoints or ["point_hourly"]
+        primary_endpoint = endpoints[0]
+        primary_tool = "query_homework2_platform_api" if answer_mode in {"query", "hybrid"} else "query_local_position_timeseries"
+        variable_list = resolved_variables or ["resolve_from_metadata"]
+        metric_list = metrics or ["derive_from_question"]
+        window_names = [item.get("name", "query_window") for item in time_windows] or ["implicit_or_full_range"]
+
+        blueprint: List[Dict[str, Any]] = [
+            {
+                "step": 1,
+                "stage": "parse",
+                "action": "extract_entities_and_constraints",
+                "tool_name": "Task3Analyzer",
+                "endpoint": None,
+                "inputs": {
+                    "variables": variable_list,
+                    "time_windows": window_names,
+                    "conditions": conditions,
+                    "metrics": metric_list,
+                },
+                "output": "normalized_query_spec",
+            },
+            {
+                "step": 2,
+                "stage": "route",
+                "action": "select_table_family_and_endpoint",
+                "tool_name": "routing_rules",
+                "endpoint": primary_endpoint,
+                "inputs": {
+                    "task_type": task_type,
+                    "answer_mode": answer_mode,
+                    "preferred_table_family": preferred_table_family,
+                    "candidate_endpoints": endpoints,
+                },
+                "output": "query_plan",
+            },
+        ]
+
+        if any(item.get("name") == "startup_event_anchor" for item in time_windows):
+            blueprint.append(
+                {
+                    "step": len(blueprint) + 1,
+                    "stage": "anchor",
+                    "action": "find_state_transition_anchor",
+                    "tool_name": primary_tool,
+                    "endpoint": primary_endpoint,
+                    "inputs": {
+                        "transition": "0->1",
+                        "variables": [item for item in variable_list if "Run" in item or "Burner" in item] or variable_list,
+                    },
+                    "output": "event_anchor_time",
+                }
+            )
+
+        blueprint.append(
+            {
+                "step": len(blueprint) + 1,
+                "stage": "query",
+                "action": "retrieve_records_or_series",
+                "tool_name": primary_tool,
+                "endpoint": primary_endpoint,
+                "inputs": {
+                    "variables": variable_list,
+                    "time_windows": window_names,
+                    "conditions": conditions or ["none"],
+                },
+                "output": "raw_records_or_aligned_series",
+            }
+        )
+
+        analysis_action = {
+            "stat_query": "aggregate_metric",
+            "state_query": "state_lookup",
+            "comparison": "window_alignment_and_comparison",
+            "trend": "trend_segmentation_or_slope_analysis",
+            "anomaly": "threshold_or_segment_detection",
+            "business_explanation": "fact_retrieval_then_business_interpretation",
+            "query": "direct_record_selection",
+        }.get(task_type, "deterministic_post_processing")
+
+        blueprint.append(
+            {
+                "step": len(blueprint) + 1,
+                "stage": "analysis",
+                "action": analysis_action,
+                "tool_name": "python_analysis_operator" if answer_mode == "python" else primary_tool,
+                "endpoint": "local_positions" if answer_mode == "python" else primary_endpoint,
+                "inputs": {
+                    "variables": variable_list,
+                    "metrics": metric_list,
+                    "task_type": task_type,
+                },
+                "output": "intermediate_evidence",
+            }
+        )
+
+        blueprint.append(
+            {
+                "step": len(blueprint) + 1,
+                "stage": "answer",
+                "action": "package_answer_with_evidence",
+                "tool_name": "Task3Analyzer",
+                "endpoint": None,
+                "inputs": {
+                    "question": question,
+                    "supporting_variables": variable_list,
+                    "supporting_time_windows": window_names,
+                },
+                "output": "structured_answer",
+            }
+        )
+        return blueprint
 
     @staticmethod
     def _collect_intermediate_results(tool_calls: List[Any], memory_messages: List[Any]) -> List[str]:

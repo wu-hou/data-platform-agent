@@ -168,8 +168,19 @@ class ContextAssembler:
             for item in planning:
                 lines.append(f"  - {item}")
 
+        execution_blueprint = analysis.get("execution_blueprint") or []
+        if execution_blueprint:
+            lines.append("- execution_blueprint:")
+            for item in execution_blueprint:
+                lines.append(
+                    f"  - step {item.get('step', '?')} [{item.get('stage', 'analysis')}] "
+                    f"action={item.get('action', '')}; tool={item.get('tool_name') or 'n/a'}; "
+                    f"endpoint={item.get('endpoint') or 'n/a'}"
+                )
+
         lines.extend([
             "- Use this analysis as a constraint for query planning, tool choice, and structured output.",
+            "- Follow execution_blueprint as the default execution order unless runtime evidence forces an adjustment.",
             "- If recommended_answer_mode is query, prefer direct homework2 platform endpoint calls before free-form reasoning.",
             "- For point_hourly calls, pass the target variable as params.point_id. Do not use point_name as the only variable parameter.",
             "- If recommended_answer_mode is python, prefer a stable multi-step plan with anchor finding, window construction, intermediate computation, and evidence preservation.",

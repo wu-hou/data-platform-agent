@@ -380,6 +380,7 @@ const normalizeStructuredResult = (payload) => {
     preferred_table_family: payload?.preferred_table_family || '',
     preferred_endpoints: payload?.preferred_endpoints || [],
     planning: payload?.planning || [],
+    execution_blueprint: payload?.execution_blueprint || [],
     intermediate_results: payload?.intermediate_results || [],
     used_tools: payload?.used_tools || [],
     used_endpoints: payload?.used_endpoints || [],
@@ -897,6 +898,21 @@ const TaskShowcase = () => {
                     />
                   ) : (
                     <Text type="secondary">暂无规划输出</Text>
+                  )}
+                </div>
+
+                <div className={styles.subsection}>
+                  <Text strong>执行蓝图</Text>
+                  {result?.execution_blueprint?.length ? (
+                    <Timeline
+                      className={styles.timeline}
+                      items={result.execution_blueprint.map((item) => ({
+                        color: 'blue',
+                        children: `${item.step}. [${item.stage}] ${item.action} | tool=${item.tool_name || 'n/a'} | endpoint=${item.endpoint || 'n/a'}`,
+                      }))}
+                    />
+                  ) : (
+                    <Text type="secondary">暂无执行蓝图</Text>
                   )}
                 </div>
               </Card>

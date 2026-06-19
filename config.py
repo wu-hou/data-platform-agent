@@ -83,7 +83,7 @@ class Settings(BaseSettings):
     )
 
     # 日志配置
-    benchmark_solver_mode: str = Field(default="hybrid", env="BENCHMARK_SOLVER_MODE")
+    benchmark_solver_mode: str = Field(default="generic-rules", env="BENCHMARK_SOLVER_MODE")
     log_level: str = Field(default="INFO", env="LOG_LEVEL")
 
     class Config:

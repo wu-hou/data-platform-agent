@@ -80,8 +80,22 @@ class ConfigAgentExecutor:
         )
 
     @staticmethod
-    def _showcase_structured_result(deterministic_result: Dict[str, Any]) -> Dict[str, Any]:
+    def _showcase_structured_result(deterministic_result: Dict[str, Any], question: str = "") -> Dict[str, Any]:
         payload = dict(deterministic_result or {})
+        analysis = Task3Analyzer.analyze(question).to_context_dict() if question else {}
+
+        if analysis:
+            payload.setdefault("question", question)
+            payload.setdefault("task_type", analysis.get("task_type", ""))
+            payload.setdefault("answer_mode", analysis.get("answer_mode", ""))
+            payload.setdefault("preferred_table_family", analysis.get("preferred_table_family", ""))
+            payload.setdefault("preferred_endpoints", analysis.get("preferred_endpoints", []))
+            payload.setdefault("supporting_variables", analysis.get("resolved_variables", []))
+            payload.setdefault("supporting_time_windows", Task3Analyzer._normalize_supporting_time_windows(analysis.get("time_windows") or []))
+            payload.setdefault("execution_blueprint", analysis.get("execution_blueprint", []))
+            if not payload.get("planning"):
+                payload["planning"] = analysis.get("planning", [])
+
         used_tools = list(payload.get("used_tools") or [])
         if "query_local_position_timeseries" not in used_tools:
             used_tools.insert(0, "query_local_position_timeseries")
@@ -306,9 +320,9 @@ class ConfigAgentExecutor:
                 mode=settings.benchmark_solver_mode,
             ).solve(input_text)
             if deterministic_result is not None:
+                deterministic_payload = self._showcase_structured_result(deterministic_result, input_text)
                 if showcase_mode:
-                    structured_result = self._showcase_structured_result(deterministic_result)
-                    for event in self._iter_deterministic_showcase_events(execution_id, structured_result):
+                    for event in self._iter_deterministic_showcase_events(execution_id, deterministic_payload):
                         yield event
                     duration_ms = int((datetime.utcnow() - start_time).total_seconds() * 1000)
                     yield ExecutionStreamEvent(
@@ -319,7 +333,7 @@ class ConfigAgentExecutor:
                             "total_iterations": 0,
                             "duration_ms": duration_ms,
                             "steps_count": 3,
-                            "tool_calls_count": len(structured_result.get("intermediate_results") or []),
+                            "tool_calls_count": len(deterministic_payload.get("intermediate_results") or []),
                             "completion_type": "statistics",
                             "timestamp": datetime.utcnow().isoformat()
                         }
@@ -348,10 +362,10 @@ class ConfigAgentExecutor:
                     data={
                         "execution_id": execution_id,
                         "final_answer": deterministic_result.get("final_answer"),
-                        "structured_result": deterministic_result,
-                        "human_readable_answer": deterministic_result.get("human_readable_answer")
+                        "structured_result": deterministic_payload,
+                        "human_readable_answer": deterministic_payload.get("human_readable_answer")
                         or Task3Analyzer.to_human_readable_answer(deterministic_result.get("final_answer")),
-                        "structured_result_text": Task3Analyzer.render_structured_result(deterministic_result),
+                        "structured_result_text": Task3Analyzer.render_structured_result(deterministic_payload),
                         "completion_type": "final_answer",
                         "timestamp": datetime.utcnow().isoformat(),
                     },
